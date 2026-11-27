@@ -214,12 +214,16 @@ function EditorInternal() {
         color: '#3b82f6 !important',
         fontWeight: '600',
       },
+      '.cm-panels, .cm-panels-bottom, .cm-panels-top': {
+        zIndex: '1 !important',
+      },
       '.cm-vim-panel': {
         padding: '2px 8px',
         fontSize: '11px',
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
         backgroundColor: 'rgba(128, 128, 128, 0.08)',
         borderTop: '1px solid rgba(128, 128, 128, 0.2)',
+        zIndex: '1 !important',
       },
       '.cm-vim-panel input': {
         fontFamily: 'inherit',
@@ -250,7 +254,7 @@ function EditorInternal() {
   const hasVisualEditor = selectedNode?.name === 'projects.json' || selectedNode?.name === 'links.json' || isNotebookJson;
 
   const codeMirrorExtensions = useMemo(() => {
-    const saveKeymap = Prec.highest(
+    const editorKeymap = Prec.highest(
       keymap.of([
         {
           key: 'Mod-s',
@@ -259,11 +263,66 @@ function EditorInternal() {
             return true;
           },
         },
+        {
+          key: 'Tab',
+          run: (view) => {
+            const cm = getCM(view);
+            if (cm?.state?.vim && !cm.state.vim.insertMode) {
+              return false;
+            }
+            const { state } = view;
+            const { from, to } = state.selection.main;
+            const startLine = state.doc.lineAt(from);
+            const endLine = state.doc.lineAt(to);
+
+            if (startLine.number !== endLine.number) {
+              const changes: { from: number; insert: string }[] = [];
+              for (let lineNo = startLine.number; lineNo <= endLine.number; lineNo++) {
+                const line = state.doc.line(lineNo);
+                if (lineNo === endLine.number && to === line.from) continue;
+                changes.push({ from: line.from, insert: '\t' });
+              }
+              view.dispatch({ changes });
+              return true;
+            }
+
+            view.dispatch(state.replaceSelection('\t'));
+            return true;
+          },
+        },
+        {
+          key: 'Shift-Tab',
+          run: (view) => {
+            const { state } = view;
+            const { from, to } = state.selection.main;
+            const startLine = state.doc.lineAt(from);
+            const endLine = state.doc.lineAt(to);
+            const changes: { from: number; to: number }[] = [];
+
+            for (let lineNo = startLine.number; lineNo <= endLine.number; lineNo++) {
+              const line = state.doc.line(lineNo);
+              if (lineNo > startLine.number && lineNo === endLine.number && to === line.from) continue;
+              if (line.text.startsWith('\t')) {
+                changes.push({ from: line.from, to: line.from + 1 });
+              } else {
+                const match = line.text.match(/^ {1,4}/);
+                if (match) {
+                  changes.push({ from: line.from, to: line.from + match[0].length });
+                }
+              }
+            }
+
+            if (changes.length > 0) {
+              view.dispatch({ changes });
+            }
+            return true;
+          },
+        },
       ])
     );
 
     const exts = [
-      saveKeymap,
+      editorKeymap,
       EditorView.lineWrapping,
       customEditorTheme,
     ];
@@ -2276,10 +2335,11 @@ function EditorInternal() {
                       
                       {/* Source Editor View */}
                       {(previewMode === 'edit' || ((isMdx || isNotebookJson) && previewMode === 'split') || (isJson && !isNotebookJson && previewMode !== 'visual') || isHtml || isCss || isJs) && (
-                        <div className={`flex-1 flex flex-col min-h-0 order-2 lg:order-1 overflow-hidden ${previewMode === 'split' ? 'border-t lg:border-t-0 lg:border-r border-gray-200 dark:border-gray-800' : ''}`}>
+                        <div className={`relative z-0 isolate flex-1 flex flex-col min-h-0 order-2 lg:order-1 overflow-hidden ${previewMode === 'split' ? 'border-t lg:border-t-0 lg:border-r border-gray-200 dark:border-gray-800' : ''}`}>
                           <CodeMirror
                             value={content}
                             height="100%"
+                            indentWithTab={false}
                             className="flex-1 h-full overflow-hidden text-base sm:text-sm"
                             theme={currentTheme === 'dark' ? oneDark : 'light'}
                             extensions={codeMirrorExtensions}

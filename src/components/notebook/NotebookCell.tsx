@@ -146,12 +146,16 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
         color: '#3b82f6 !important',
         fontWeight: '600',
       },
+      '.cm-panels, .cm-panels-bottom, .cm-panels-top': {
+        zIndex: '1 !important',
+      },
       '.cm-vim-panel': {
         padding: '2px 8px',
         fontSize: '11px',
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
         backgroundColor: 'rgba(128, 128, 128, 0.08)',
         borderTop: '1px solid rgba(128, 128, 128, 0.2)',
+        zIndex: '1 !important',
       },
       '.cm-vim-panel input': {
         fontFamily: 'inherit',
@@ -312,7 +316,7 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
         {/* Center / Editor area */}
         <div className="flex-1 min-w-0">
           {cell.type === 'code' ? (
-            <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60 overflow-hidden transition-colors focus-within:border-blue-500 dark:focus-within:border-blue-400 focus-within:bg-white dark:focus-within:bg-gray-900">
+            <div className="relative z-0 isolate rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60 overflow-hidden transition-colors focus-within:border-blue-500 dark:focus-within:border-blue-400 focus-within:bg-white dark:focus-within:bg-gray-900">
               <CodeMirror
                 value={cell.source}
                 onChange={(val) => onChangeSource(val)}
@@ -361,7 +365,7 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
               />
             </div>
           ) : cell.isEditing && isEditable ? (
-            <div className="rounded-xl border border-blue-400 dark:border-blue-500 bg-white dark:bg-gray-900 overflow-hidden">
+            <div className="relative z-0 isolate rounded-xl border border-blue-400 dark:border-blue-500 bg-white dark:bg-gray-900 overflow-hidden">
               <div className="flex justify-between items-center px-3 py-1.5 text-[10px] text-gray-400 font-mono border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50">
                 <span>Markdown Editor</span>
                 <span>Shift+Enter to render</span>

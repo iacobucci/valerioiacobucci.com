@@ -177,3 +177,11 @@ code {
 .prose ul > li::before {
   content: none !important;
 }
+
+/* Keep CodeMirror panels (e.g. Vim status bar) below UI overlays, sidebars, and modals */
+.cm-editor .cm-panels,
+.cm-editor .cm-panels-bottom,
+.cm-editor .cm-panels-top,
+.cm-editor .cm-vim-panel {
+  z-index: 1 !important;
+}
