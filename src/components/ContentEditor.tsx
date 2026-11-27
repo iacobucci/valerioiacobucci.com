@@ -69,7 +69,7 @@ import LinksVisualEditor from './editor/LinksVisualEditor';
 import Video from '@/components/mdx/Video';
 import ModelViewerWrapper from '@/components/ModelViewerWrapper';
 import CVClient from '@/components/CVClient';
-import CodeMirror, { EditorView, Prec, keymap } from '@uiw/react-codemirror';
+import CodeMirror, { EditorView, Prec, keymap, basicSetup, type Facet } from '@uiw/react-codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
 import { javascript } from '@codemirror/lang-javascript';
@@ -77,6 +77,22 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { vim, Vim, getCM } from '@replit/codemirror-vim';
 import { useTheme } from '@/hooks/useTheme';
 import { registerNotebookVimCommands } from './notebook/vim';
+
+const TAB_INDENT_EXTENSION = (() => {
+  const setupExts = basicSetup({ tabSize: 2 });
+  for (const ext of setupExts) {
+    if (
+      typeof ext === 'object' &&
+      ext !== null &&
+      'facet' in ext &&
+      'value' in ext &&
+      (ext as { value: unknown }).value === '  '
+    ) {
+      return (ext as unknown as { facet: Facet<string, string> }).facet.of('\t');
+    }
+  }
+  return [];
+})();
 
 function EditorInternal() {
   const searchParams = useSearchParams();
@@ -322,6 +338,7 @@ function EditorInternal() {
     );
 
     const exts = [
+      TAB_INDENT_EXTENSION,
       editorKeymap,
       EditorView.lineWrapping,
       customEditorTheme,

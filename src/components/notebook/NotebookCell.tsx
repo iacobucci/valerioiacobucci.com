@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useRef, useCallback, useEffect } from 'react';
-import CodeMirror, { Prec, keymap, EditorView } from '@uiw/react-codemirror';
+import CodeMirror, { Prec, keymap, EditorView, basicSetup, type Facet } from '@uiw/react-codemirror';
 import { javascript } from '@codemirror/lang-javascript';
 import { markdown } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
@@ -13,6 +13,22 @@ import { NotebookTable } from './NotebookTable';
 import { NotebookMarkdown } from './NotebookMarkdown';
 import { NotebookAnimation } from './NotebookAnimation';
 import { Play, ArrowUp, ArrowDown, Trash2, Check, Edit3, Code2, FileText } from 'lucide-react';
+
+const TAB_INDENT_EXTENSION = (() => {
+  const setupExts = basicSetup({ tabSize: 2 });
+  for (const ext of setupExts) {
+    if (
+      typeof ext === 'object' &&
+      ext !== null &&
+      'facet' in ext &&
+      'value' in ext &&
+      (ext as { value: unknown }).value === '  '
+    ) {
+      return (ext as unknown as { facet: Facet<string, string> }).facet.of('\t');
+    }
+  }
+  return [];
+})();
 
 interface NotebookCellProps {
   cell: NotebookCellData;
@@ -108,6 +124,61 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
             return true;
           },
         },
+        {
+          key: 'Tab',
+          run: (view) => {
+            const cm = getCM(view);
+            if (cm?.state?.vim && !cm.state.vim.insertMode) {
+              return false;
+            }
+            const { state } = view;
+            const { from, to } = state.selection.main;
+            const startLine = state.doc.lineAt(from);
+            const endLine = state.doc.lineAt(to);
+
+            if (startLine.number !== endLine.number) {
+              const changes: { from: number; insert: string }[] = [];
+              for (let lineNo = startLine.number; lineNo <= endLine.number; lineNo++) {
+                const line = state.doc.line(lineNo);
+                if (lineNo === endLine.number && to === line.from) continue;
+                changes.push({ from: line.from, insert: '\t' });
+              }
+              view.dispatch({ changes });
+              return true;
+            }
+
+            view.dispatch(state.replaceSelection('\t'));
+            return true;
+          },
+        },
+        {
+          key: 'Shift-Tab',
+          run: (view) => {
+            const { state } = view;
+            const { from, to } = state.selection.main;
+            const startLine = state.doc.lineAt(from);
+            const endLine = state.doc.lineAt(to);
+            const changes: { from: number; to: number }[] = [];
+
+            for (let lineNo = startLine.number; lineNo <= endLine.number; lineNo++) {
+              const line = state.doc.line(lineNo);
+              if (lineNo > startLine.number && lineNo === endLine.number && to === line.from) continue;
+              if (line.text.startsWith('\t')) {
+                changes.push({ from: line.from, to: line.from + 1 });
+              } else {
+                const match = line.text.match(/^ {1,4}/);
+                if (match) {
+                  changes.push({ from: line.from, to: line.from + match[0].length });
+                }
+              }
+            }
+
+            if (changes.length > 0) {
+              view.dispatch({ changes });
+            }
+            return true;
+          },
+        },
       ])
     );
   }, [onRun, onSave, isEditable]);
@@ -169,6 +240,7 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
   // Extensions for TypeScript / Code cells
   const codeExtensions = useMemo(() => {
     const exts = [
+      TAB_INDENT_EXTENSION,
       javascript({ typescript: true, jsx: true }),
       runKeymap,
       customEditorTheme,
@@ -183,6 +255,7 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
   // Extensions for Markdown cells (when editing)
   const markdownExtensions = useMemo(() => {
     const exts = [
+      TAB_INDENT_EXTENSION,
       markdown(),
       runKeymap,
       customEditorTheme,
@@ -333,6 +406,7 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
                   }
                 }}
                 theme={theme === 'dark' ? oneDark : 'light'}
+                indentWithTab={false}
                 extensions={codeExtensions}
                 readOnly={!isEditable}
                 editable={isEditable}
@@ -386,6 +460,7 @@ export const NotebookCell: React.FC<NotebookCellProps> = ({
                   }
                 }}
                 theme={theme === 'dark' ? oneDark : 'light'}
+                indentWithTab={false}
                 extensions={markdownExtensions}
                 readOnly={!isEditable}
                 editable={isEditable}
