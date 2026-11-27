@@ -61,17 +61,23 @@ export const NotebookMarkdown: React.FC<NotebookMarkdownProps> = ({
       // Link
       const linkMatch = remaining.match(/^\[([^\]]+)\]\(([^)]+)\)/);
       if (linkMatch) {
-        parts.push(
-          <a
-            key={key++}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 dark:text-blue-400 hover:underline"
-          >
-            {linkMatch[1]}
-          </a>
-        );
+        const rawHref = linkMatch[2].trim();
+        const isSafeHref = /^(https?:\/\/|mailto:|\/|#|(\.\.?\/))/i.test(rawHref);
+        if (isSafeHref) {
+          parts.push(
+            <a
+              key={key++}
+              href={rawHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              {linkMatch[1]}
+            </a>
+          );
+        } else {
+          parts.push(<span key={key++}>{linkMatch[1]}</span>);
+        }
         remaining = remaining.slice(linkMatch[0].length);
         continue;
       }

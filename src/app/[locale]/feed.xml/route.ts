@@ -1,14 +1,33 @@
 import { NextResponse } from 'next/server';
 import { getPosts } from '@/lib/content';
 import { getMicroblogPosts } from '@/lib/microblog';
+import { routing } from '@/i18n/routing';
 
 export const dynamic = 'force-dynamic';
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeCdata(value: string): string {
+  return value.replaceAll(']]>', ']]]]><![CDATA[>');
+}
+
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ locale: string }> }
 ) {
   const { locale } = await params;
+
+  if (!(routing.locales as readonly string[]).includes(locale)) {
+    return new NextResponse('Not Found', { status: 404 });
+  }
+
   const siteUrl = 'https://valerioiacobucci.com';
   
   const blogPosts = await getPosts('blog', locale);
@@ -22,7 +41,7 @@ export async function GET(
       date: p.date,
       description: p.description,
       feedType: 'blog' as const,
-      url: `${siteUrl}/${locale}/blog/${p.slug}`
+      url: `${siteUrl}/${locale}/blog/${encodeURI(p.slug)}`
     })),
     ...microblogPosts.map(p => {
       const publicId = p.id - 1;
@@ -42,35 +61,40 @@ export async function GET(
   });
 
   const feedItems = allItems.map((item) => {
-    const url = item.url;
-    const description = (item.description as string) || '';
-    const date = item.date ? new Date(item.date).toUTCString() : new Date().toUTCString();
+    const safeUrl = escapeXml(item.url);
+    const safeGuid = escapeXml(`${item.url}-${item.date || ''}`);
+    const safeTitle = escapeCdata(String(item.title || ''));
+    const safeDescription = escapeCdata(String(item.description || ''));
+    const dateObj = item.date ? new Date(item.date) : new Date();
+    const safeDate = escapeXml(Number.isNaN(dateObj.getTime()) ? new Date().toUTCString() : dateObj.toUTCString());
     
     return `
     <item>
-      <title><![CDATA[${item.title}]]></title>
-      <link>${url}</link>
-      <guid isPermaLink="false">${url}-${item.date}</guid>
-      <pubDate>${date}</pubDate>
-      <description><![CDATA[${description}]]></description>
+      <title><![CDATA[${safeTitle}]]></title>
+      <link>${safeUrl}</link>
+      <guid isPermaLink="false">${safeGuid}</guid>
+      <pubDate>${safeDate}</pubDate>
+      <description><![CDATA[${safeDescription}]]></description>
     </item>`;
   }).join('');
 
+  const safeLocale = escapeXml(locale);
   const rss = `<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>Valerio Iacobucci</title>
     <link>${siteUrl}</link>
     <description>Thoughts on engineering and whatever else.</description>
-    <language>${locale}</language>
-    <atom:link href="${siteUrl}/${locale}/feed.xml" rel="self" type="application/rss+xml" />
+    <language>${safeLocale}</language>
+    <atom:link href="${siteUrl}/${safeLocale}/feed.xml" rel="self" type="application/rss+xml" />
     ${feedItems}
   </channel>
 </rss>`;
 
   return new NextResponse(rss, {
     headers: {
-      'Content-Type': 'application/xml',
+      'Content-Type': 'application/rss+xml; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 's-maxage=3600, stale-while-revalidate',
     },
   });

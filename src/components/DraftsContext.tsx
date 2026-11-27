@@ -14,14 +14,10 @@ export function DraftsProvider({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession();
   const [userOverride, setUserOverride] = useState<boolean | null>(null);
 
-  const user = session?.user as { email?: string | null; username?: string } | undefined;
-  const isAuthorized = 
-    !!user?.email?.toLowerCase().trim() && (
-      user?.email?.toLowerCase().trim() === "iacobuccivalerio@gmail.com" || 
-      user?.username === "iacobucci"
-    );
+  const user = session?.user as { isAdmin?: boolean } | undefined;
+  const isAuthorized = Boolean(user?.isAdmin);
 
-  const showDrafts = userOverride !== null ? userOverride : false;
+  const showDrafts = isAuthorized && userOverride !== null ? userOverride : false;
 
   const handleSetShowDrafts = (show: boolean) => {
     setUserOverride(show);

@@ -41,10 +41,8 @@ export default function UserMenu() {
     );
   }
 
-  const user = session.user as { email?: string | null; username?: string; image?: string | null; name?: string | null };
-  const isAuthorized = 
-    user?.email?.toLowerCase().trim() === "iacobuccivalerio@gmail.com" || 
-    user?.username === "iacobucci";
+  const user = session.user as { email?: string | null; username?: string; image?: string | null; name?: string | null; isAdmin?: boolean };
+  const isAuthorized = Boolean(user?.isAdmin);
 
   return (
     <div className="relative" ref={menuRef}>

@@ -173,3 +173,23 @@ export async function updateMicroblogPost(id: number, content: string, isThread?
   }
   await repository.update(id, updateData);
 }
+
+export async function isUrlInPublishedMicroblog(targetUrl: string): Promise<boolean> {
+  if (!targetUrl || targetUrl.length > 2048) return false;
+  await getDataSource();
+  const repository = AppDataSource.getRepository(MicroblogPost);
+  const escapedLike = targetUrl.replace(/[\\%_]/g, '\\$&');
+  const candidates = await repository
+    .createQueryBuilder('post')
+    .select(['post.content'])
+    .where('post.show_link_preview = true')
+    .andWhere("post.content LIKE :pattern ESCAPE '\\'", { pattern: `%${escapedLike}%` })
+    .take(10)
+    .getMany();
+
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  return candidates.some((post) => {
+    const urls: string[] = post.content.match(urlRegex) ?? [];
+    return urls.includes(targetUrl);
+  });
+}

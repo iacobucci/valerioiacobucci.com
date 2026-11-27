@@ -22,18 +22,29 @@ import Comments from '@/components/Comments';
 import TableOfContents from '@/components/TableOfContents';
 import { extractToc } from '@/lib/toc';
 import * as path from 'path';
+import { createHash, timingSafeEqual } from 'crypto';
 import { getSvgDimensions } from '@/lib/image-utils-server';
 import { loadNotebook } from '@/lib/notebooks';
 import { Notebook } from '@/components/notebook';
 
 const CONTENT_TYPE = 'blog';
 
+function verifyPasscodeConstantTime(provided: unknown, expected?: string): boolean {
+  if (typeof provided !== 'string' || !expected) return false;
+  const hashA = createHash('sha256').update(provided).digest();
+  const hashB = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(hashA, hashB);
+}
+
 export async function generateMetadata({
-  params
+  params,
+  searchParams
 }: {
   params: Promise<{locale: string; slug: string | string[]}>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }): Promise<Metadata> {
   const {locale: rawLocale, slug: rawSlug} = await params;
+  const { pwd } = await searchParams;
   const slugParts = Array.isArray(rawSlug) ? [...rawSlug] : [rawSlug];
   let locale = rawLocale;
   if ((routing.locales as readonly string[]).includes(slugParts[0])) {
@@ -51,6 +62,15 @@ export async function generateMetadata({
   }
 
   if (!post) {
+    return {};
+  }
+
+  const authorized = await isAuthorized();
+  const isPreviewValid = Boolean(
+    post.preview && (!post.preview_passcode || verifyPasscodeConstantTime(pwd, post.preview_passcode))
+  );
+
+  if (post.draft && !authorized && !isPreviewValid && process.env.NODE_ENV !== 'development') {
     return {};
   }
 
@@ -100,6 +120,10 @@ export async function generateMetadata({
       description: post.description,
       ...(ogImage ? { images: [ogImage] } : {}),
     },
+    ...(post.draft ? {
+      robots: { index: false, follow: false },
+      referrer: 'no-referrer' as const,
+    } : {}),
   };
 }
 
@@ -174,7 +198,7 @@ export default async function BlogPostPage({
 
   const isPreviewValid = post?.preview && (
     !post.preview_passcode || 
-    (typeof pwd === 'string' && pwd === post.preview_passcode)
+    verifyPasscodeConstantTime(pwd, post.preview_passcode)
   );
 
   if (!post || (post.draft && !authorized && !isPreviewValid && process.env.NODE_ENV !== 'development')) {

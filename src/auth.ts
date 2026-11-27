@@ -7,6 +7,33 @@ if (!isProduction && process.env.AUTH_URL_DEV) {
   process.env.AUTH_URL = process.env.AUTH_URL_DEV;
 }
 
+interface ExtendedUser {
+  id?: string;
+  uuid?: string;
+  username?: string;
+  email?: string | null;
+  isAdmin?: boolean;
+}
+
+function isUserAdmin(user?: ExtendedUser): boolean {
+  if (!user) return false;
+
+  const adminGithubId = process.env.ADMIN_GITHUB_ID?.trim();
+  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
+  const adminUsername = process.env.ADMIN_GITHUB_USERNAME?.trim();
+
+  if (adminGithubId && user.id === adminGithubId) {
+    return true;
+  }
+  if (adminUsername && user.username === adminUsername) {
+    return true;
+  }
+  if (adminEmail && user.email?.toLowerCase().trim() === adminEmail) {
+    return true;
+  }
+  return false;
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     GitHub({
@@ -25,21 +52,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     session({ session, token }) {
-      if (token?.username) {
-        (session.user as any).username = token.username;
+      const sessionUser = session.user as ExtendedUser;
+      if (typeof token?.username === "string") {
+        sessionUser.username = token.username;
       }
-      if (token?.id) {
-        (session.user as any).id = token.id;
+      if (typeof token?.id === "string") {
+        sessionUser.id = token.id;
       }
-      if (token?.sub) {
-        (session.user as any).uuid = token.sub;
+      if (typeof token?.sub === "string") {
+        sessionUser.uuid = token.sub;
       }
+      sessionUser.isAdmin = isUserAdmin(sessionUser);
       return session;
     },
     jwt({ token, profile }) {
       if (profile) {
-        token.username = profile.login;
-        token.id = profile.id?.toString();
+        const ghProfile = profile as { login?: string; id?: string | number };
+        if (ghProfile.login) {
+          token.username = ghProfile.login;
+        }
+        if (ghProfile.id !== undefined) {
+          token.id = String(ghProfile.id);
+        }
       }
       return token;
     },
@@ -49,13 +83,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 export async function isAuthorized(): Promise<boolean> {
   const session = await auth();
-  const user = session?.user as { email?: string | null; username?: string } | undefined;
-  
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const adminUsername = process.env.ADMIN_GITHUB_USERNAME;
-
-  return !!(
-    (adminEmail && user?.email?.toLowerCase().trim() === adminEmail.toLowerCase().trim()) || 
-    (adminUsername && user?.username === adminUsername)
-  );
+  const user = session?.user as ExtendedUser | undefined;
+  return isUserAdmin(user);
 }

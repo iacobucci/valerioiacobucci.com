@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { NotebookFileData } from '@/components/notebook/types';
 
-const contentRoot = path.join(process.cwd(), 'content');
+const contentRoot = path.resolve(process.cwd(), 'content');
 
 // In-memory cache for production
 const notebookCache = new Map<string, { data: NotebookFileData; mtime: number }>();
@@ -50,10 +50,24 @@ export function resolveNotebookPath(
     }
   }
 
-  // Security check: ensure path is strictly contained within contentRoot
+  // Security check: ensure path is strictly contained within contentRoot (including symlinks)
   const relFromRoot = path.relative(contentRoot, fullPath);
-  if (relFromRoot.startsWith('..') || path.isAbsolute(relFromRoot)) {
+  if (!relFromRoot || relFromRoot.startsWith('..') || path.isAbsolute(relFromRoot) || !fullPath.startsWith(contentRoot + path.sep)) {
     throw new Error(`Access denied: path '${src}' resolves outside content directory`);
+  }
+
+  let probe = fullPath;
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    probe = parent;
+  }
+  if (fs.existsSync(contentRoot) && fs.existsSync(probe)) {
+    const realRoot = fs.realpathSync(contentRoot);
+    const realProbe = fs.realpathSync(probe);
+    if (realProbe !== realRoot && !realProbe.startsWith(realRoot + path.sep)) {
+      throw new Error(`Access denied: path '${src}' escapes content directory`);
+    }
   }
 
   return { fullPath, relativePath: relFromRoot };
@@ -154,7 +168,7 @@ export function saveNotebook(
 
     // Security check: ensure path is within contentRoot
     const resolvedFullPath = path.resolve(fullPath);
-    if (!resolvedFullPath.startsWith(contentRoot)) {
+    if (!resolvedFullPath.startsWith(contentRoot + path.sep)) {
       throw new Error('Access denied: path is outside content directory');
     }
 

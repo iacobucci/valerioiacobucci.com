@@ -3,6 +3,7 @@ import path from 'path';
 import matter from 'gray-matter';
 
 const extension = "mdx";
+const SAFE_LOCALE_REGEX = /^[a-zA-Z0-9_-]{1,16}$/;
 
 export interface ContentMetadata {
   slug: string;
@@ -25,8 +26,10 @@ export interface ContentMetadata {
   preview_passcode?: string;
   selected?: boolean;
   reviewed?: boolean;
+  /* eslint-disable @typescript-eslint/no-explicit-any */
   song?: any;
   music?: any;
+  /* eslint-enable @typescript-eslint/no-explicit-any */
   [key: string]: unknown;
 }
 
@@ -39,49 +42,90 @@ function calculateReadingTime(content: string): number {
   return Math.ceil(words / wordsPerMinute);
 }
 
+function resolveInsideContentRoot(segments: string[]): string | null {
+  if (segments.some((s) => typeof s !== 'string' || !s || s.includes('\0') || s.includes('..'))) {
+    return null;
+  }
+  const contentRoot = path.resolve(process.cwd(), 'content');
+  const candidate = path.resolve(contentRoot, ...segments);
+  if (candidate !== contentRoot && !candidate.startsWith(contentRoot + path.sep)) {
+    return null;
+  }
+  if (fs.existsSync(contentRoot) && fs.existsSync(candidate)) {
+    try {
+      const realRoot = fs.realpathSync(contentRoot);
+      const realCandidate = fs.realpathSync(candidate);
+      if (realCandidate !== realRoot && !realCandidate.startsWith(realRoot + path.sep)) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return candidate;
+}
+
 export async function getPost(type: string, locale: string, slug: string): Promise<ContentMetadata | null> {
-  const contentDir = type === 'blog'
-    ? path.join(process.cwd(), 'content', slug)
-    : path.join(process.cwd(), 'content', type, slug);
-  
-  if (!fs.existsSync(contentDir) || !fs.statSync(contentDir).isDirectory()) {
+  if (typeof type !== 'string' || typeof locale !== 'string' || typeof slug !== 'string') {
+    return null;
+  }
+  if (!SAFE_LOCALE_REGEX.test(locale) || slug.length > 256) {
     return null;
   }
 
-  let filePath = path.join(contentDir, `${locale}.${extension}`);
+  const contentDir = type === 'blog'
+    ? resolveInsideContentRoot([slug])
+    : resolveInsideContentRoot([type, slug]);
+
+  if (!contentDir || !fs.existsSync(contentDir) || !fs.statSync(contentDir).isDirectory()) {
+    return null;
+  }
+
+  let filePath = path.resolve(contentDir, `${locale}.${extension}`);
+  if (!filePath.startsWith(contentDir + path.sep)) {
+    return null;
+  }
+
   let actualLocale = locale;
-  let isFallback = false;
 
   if (!fs.existsSync(filePath)) {
     // Try English
-    const enPath = path.join(contentDir, `en.${extension}`);
+    const enPath = path.resolve(contentDir, `en.${extension}`);
     if (fs.existsSync(enPath)) {
       filePath = enPath;
       actualLocale = 'en';
-      isFallback = true;
     } else {
       // Try any mdx file
-      const files = fs.readdirSync(contentDir).filter(f => f.endsWith(`.${extension}`));
+      const files = fs.readdirSync(contentDir).filter(f => f.endsWith(`.${extension}`) && !f.includes('..'));
       if (files.length > 0) {
-        filePath = path.join(contentDir, files[0]);
+        filePath = path.resolve(contentDir, files[0]);
         actualLocale = files[0].replace(`.${extension}`, "");
-        isFallback = true;
       } else {
         return null;
       }
     }
   }
 
+  // Ensure target file does not escape content root via symlink
+  try {
+    const realRoot = fs.realpathSync(path.resolve(process.cwd(), 'content'));
+    const realFile = fs.realpathSync(filePath);
+    if (!realFile.startsWith(realRoot + path.sep)) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
   // HMR Support in Development
   if (process.env.NODE_ENV === 'development') {
     try {
-      // This dynamic import tells Turbopack to watch the content directory for changes.
       if (type === 'blog') {
         await import(`../../content/${slug}/${actualLocale}.mdx`);
       } else {
         await import(`../../content/${type}/${slug}/${actualLocale}.mdx`);
       }
-    } catch (e) {
+    } catch {
       // We don't actually need the import to succeed, just to be tracked.
     }
   }
@@ -155,11 +199,15 @@ function findArticleSlugs(baseDir: string, currentDir = baseDir): string[] {
 }
 
 export async function getPosts(type: string, locale: string, includeDrafts = false): Promise<ContentMetadata[]> {
+  if (typeof type !== 'string' || typeof locale !== 'string' || !SAFE_LOCALE_REGEX.test(locale)) {
+    return [];
+  }
+
   const contentDir = type === 'blog'
-    ? path.join(process.cwd(), 'content')
-    : path.join(process.cwd(), 'content', type);
+    ? path.resolve(process.cwd(), 'content')
+    : resolveInsideContentRoot([type]);
   
-  if (!fs.existsSync(contentDir)) {
+  if (!contentDir || !fs.existsSync(contentDir)) {
     return [];
   }
 

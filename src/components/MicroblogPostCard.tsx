@@ -44,14 +44,12 @@ export default function MicroblogPostCard({ post, locale, onMenuToggle, isIndivi
 		onMenuToggle?.(isMenuOpen);
 	}, [isMenuOpen, onMenuToggle]);
 	
-	const user = session?.user as { id?: string; username?: string; name?: string | null; email?: string | null } | undefined;
+	const user = session?.user as { id?: string; username?: string; name?: string | null; email?: string | null; isAdmin?: boolean } | undefined;
 	const username = user?.username || user?.name || null;
 	const hasReacted = post.reactions?.some(r => r.username === username);
 	const reactionsCount = post.reactions?.length || 0;
 
-	const isAuthor = 
-		user?.email?.toLowerCase().trim() === 'iacobuccivalerio@gmail.com' ||
-		user?.username === 'iacobucci';
+	const isAuthor = Boolean(user?.isAdmin);
 
 	useEffect(() => {
 		const handleClickOutside = (event: MouseEvent) => {

@@ -1,7 +1,7 @@
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { getMicroblogPosts } from '@/lib/microblog';
 import MicroblogList from '@/components/MicroblogList';
-import { auth } from '@/auth';
+import { isAuthorized } from '@/auth';
 import MicroblogEditor from '@/components/MicroblogEditor';
 import { Suspense } from 'react';
 import MicroblogSkeleton from '@/components/MicroblogSkeleton';
@@ -36,13 +36,7 @@ export default async function MicroblogPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('microblog');
-  const session = await auth();
-  const user = session?.user as { email?: string | null; username?: string } | undefined;
-
-  // Controllo autorizzazione basato su email o username GitHub
-  const isAuthor = 
-    user?.email?.toLowerCase().trim() === 'iacobuccivalerio@gmail.com' ||
-    user?.username === 'iacobucci';
+  const isAuthor = await isAuthorized();
 
   return (
     <div className="flex flex-col flex-1 bg-bg-light dark:bg-bg-dark font-sans">

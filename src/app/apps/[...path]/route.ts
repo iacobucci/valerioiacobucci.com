@@ -3,6 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
 
+const PUBLIC_ROOT = path.resolve(process.cwd(), 'content', 'public');
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
@@ -10,14 +12,26 @@ export async function GET(
   const { path: pathSegments } = await params;
   const filename = pathSegments.join('/');
   
-  // Security: prevent path traversal
-  if (filename.includes('..')) {
+  if (!filename || filename.includes('\0') || filename.includes('..')) {
     return new NextResponse('Invalid path', { status: 400 });
   }
 
-  const filePath = path.join(process.cwd(), 'content', 'public', filename);
+  const filePath = path.resolve(PUBLIC_ROOT, filename);
+  if (!filePath.startsWith(PUBLIC_ROOT + path.sep)) {
+    return new NextResponse('Invalid path', { status: 400 });
+  }
 
   if (!fs.existsSync(filePath)) {
+    return new NextResponse('Not Found', { status: 404 });
+  }
+
+  try {
+    const realRoot = fs.realpathSync(PUBLIC_ROOT);
+    const realTarget = fs.realpathSync(filePath);
+    if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep)) {
+      return new NextResponse('Invalid path', { status: 400 });
+    }
+  } catch {
     return new NextResponse('Not Found', { status: 404 });
   }
 
@@ -36,10 +50,10 @@ export async function GET(
   const extension = path.extname(filename).toLowerCase();
 
   const contentTypes: Record<string, string> = {
-    '.html': 'text/html',
-    '.css': 'text/css',
-    '.js': 'application/javascript',
-    '.json': 'application/json',
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
@@ -51,7 +65,7 @@ export async function GET(
     '.mp4': 'video/mp4',
     '.webm': 'video/webm',
     '.pdf': 'application/pdf',
-    '.txt': 'text/plain',
+    '.txt': 'text/plain; charset=utf-8',
   };
 
   const contentType = contentTypes[extension] || 'application/octet-stream';
@@ -64,7 +78,11 @@ export async function GET(
       'Content-Type': contentType,
       'Content-Length': stats.size.toString(),
       'Accept-Ranges': 'bytes',
-      'Cache-Control': 'no-cache, no-store, must-revalidate', // No cache for apps updated via editor
+      'X-Content-Type-Options': 'nosniff',
+      ...(extension === '.svg'
+        ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" }
+        : {}),
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
       'ETag': etag,
       'Last-Modified': stats.mtime.toUTCString(),
     },

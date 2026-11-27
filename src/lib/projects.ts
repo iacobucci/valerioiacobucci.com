@@ -32,21 +32,46 @@ export interface ProjectGitHubData extends Project {
 	error?: string;
 }
 
+const REPO_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+export function isValidGitHubRepo(repo: string): boolean {
+	if (typeof repo !== 'string' || repo.length < 3 || repo.length > 200) {
+		return false;
+	}
+	if (!REPO_SLUG_REGEX.test(repo) || repo.includes('..')) {
+		return false;
+	}
+	const [owner, name] = repo.split('/');
+	if (!owner || !name || owner === '.' || name === '.') {
+		return false;
+	}
+	return true;
+}
+
 // In-memory cache for projects.json (Production only)
 let cachedProjectsCategorized: { sources: Project[]; forks: Project[] } | null = null;
 let lastProjectsMtime: number = 0;
 
-export function parseProjectsData(data: any): { sources: Project[]; forks: Project[] } {
+function normalizeProjectList(items: unknown, isFork: boolean): Project[] {
+	if (!Array.isArray(items)) return [];
+	return items
+		.filter((p): p is Project => Boolean(p && typeof p === 'object' && 'github_repo' in p))
+		.map((p) => ({ ...p, isFork }));
+}
+
+export function parseProjectsData(data: unknown): { sources: Project[]; forks: Project[] } {
 	if (Array.isArray(data)) {
 		return {
-			sources: data.map(p => ({ ...p, isFork: false })),
+			sources: normalizeProjectList(data, false),
 			forks: []
 		};
 	}
 	if (data && typeof data === 'object') {
-		const sources = (Array.isArray(data.sources) ? data.sources : []).map((p: any) => ({ ...p, isFork: false }));
-		const forks = (Array.isArray(data.forks) ? data.forks : []).map((p: any) => ({ ...p, isFork: true }));
-		return { sources, forks };
+		const obj = data as { sources?: unknown; forks?: unknown };
+		return {
+			sources: normalizeProjectList(obj.sources, false),
+			forks: normalizeProjectList(obj.forks, true),
+		};
 	}
 	return { sources: [], forks: [] };
 }
@@ -66,7 +91,7 @@ export function getProjectsCategorized(): { sources: Project[]; forks: Project[]
 		}
 
 		const fileContent = fs.readFileSync(projectsPath, 'utf8');
-		const parsed = JSON.parse(fileContent);
+		const parsed: unknown = JSON.parse(fileContent);
 		cachedProjectsCategorized = parseProjectsData(parsed);
 		lastProjectsMtime = mtime;
 		return cachedProjectsCategorized;
@@ -84,17 +109,32 @@ export function getProjects(): Project[] {
 	return [...sources, ...forks];
 }
 
-// In-memory cache for GitHub data
-const projectsCache: Record<string, Partial<ProjectGitHubData>> = {};
-let lastFetchTime = 0;
-const CACHE_TTL = 3600 * 1000; // 1 hour in milliseconds
+export function isConfiguredProject(repo: string): boolean {
+	if (!isValidGitHubRepo(repo)) return false;
+	const target = repo.toLowerCase();
+	return getProjects().some((p) => p.github_repo.toLowerCase() === target);
+}
 
-async function fetchGitHubData(repo: string): Promise<Partial<ProjectGitHubData>> {
+// Bounded in-memory cache for GitHub data with per-entry TTL
+const CACHE_TTL = 3600 * 1000; // 1 hour in milliseconds
+const MAX_PROJECTS_CACHE = 200;
+const projectsCache = new Map<string, { data: Partial<ProjectGitHubData>; fetchedAt: number }>();
+
+async function fetchGitHubData(repo: string, useServerToken: boolean): Promise<Partial<ProjectGitHubData>> {
+	if (!isValidGitHubRepo(repo)) {
+		return { description: '', github_url: 'https://github.com', error: 'Invalid repository' };
+	}
+
+	const [owner, name] = repo.split('/');
+	const encodedRepo = `${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+
 	try {
-		const res = await fetch(`https://api.github.com/repos/${repo}`, {
+		const res = await fetch(`https://api.github.com/repos/${encodedRepo}`, {
 			headers: {
 				'Accept': 'application/vnd.github.v3+json',
-				...(process.env.GITHUB_TOKEN ? { 'Authorization': `token ${process.env.GITHUB_TOKEN}` } : {})
+				...(useServerToken && process.env.GITHUB_TOKEN
+					? { 'Authorization': `token ${process.env.GITHUB_TOKEN}` }
+					: {})
 			},
 			next: { revalidate: 3600 }
 		});
@@ -102,12 +142,19 @@ async function fetchGitHubData(repo: string): Promise<Partial<ProjectGitHubData>
 		if (!res.ok) {
 			console.error(`Failed to fetch data for ${repo}: ${res.statusText}`);
 			return {
-				github_url: `https://github.com/${repo}`,
+				github_url: `https://github.com/${encodedRepo}`,
 				error: res.status === 403 ? 'Rate limit exceeded' : res.statusText
 			};
 		}
 
 		const data = await res.json();
+
+		if (data.private === true) {
+			return {
+				github_url: `https://github.com/${encodedRepo}`,
+				error: 'Repository is private'
+			};
+		}
 
 		const result: Partial<ProjectGitHubData> = {
 			title: data.name,
@@ -119,7 +166,7 @@ async function fetchGitHubData(repo: string): Promise<Partial<ProjectGitHubData>
 			last_commit: data.pushed_at
 		};
 
-		if (data.homepage) {
+		if (typeof data.homepage === 'string' && /^https?:\/\//i.test(data.homepage)) {
 			result.website_url = data.homepage;
 		}
 
@@ -128,36 +175,48 @@ async function fetchGitHubData(repo: string): Promise<Partial<ProjectGitHubData>
 		console.error(`Error fetching GitHub data for ${repo}:`, error);
 		return {
 			description: '',
-			github_url: `https://github.com/${repo}`,
+			github_url: `https://github.com/${encodedRepo}`,
 			error: 'Network error'
 		};
 	}
 }
 
 /**
- * Gets GitHub data for a specific repo, serving from cache if available.
+ * Gets GitHub data for a specific repo, serving from bounded cache if available.
  */
 export async function getGitHubData(repo: string): Promise<Partial<ProjectGitHubData>> {
-	if (projectsCache[repo]) {
-		const isExpired = Date.now() - lastFetchTime > CACHE_TTL;
-		if (!isExpired) {
-			return projectsCache[repo];
-		}
+	if (!isValidGitHubRepo(repo)) {
+		return { error: 'Invalid repository' };
 	}
 
-	const data = await fetchGitHubData(repo);
-	projectsCache[repo] = data;
-	lastFetchTime = Date.now();
+	const key = repo.toLowerCase();
+	const now = Date.now();
+	const cached = projectsCache.get(key);
+	if (cached && now - cached.fetchedAt <= CACHE_TTL) {
+		return cached.data;
+	}
+
+	const configured = isConfiguredProject(repo);
+	const data = await fetchGitHubData(repo, configured);
+
+	if (projectsCache.size >= MAX_PROJECTS_CACHE) {
+		const oldest = projectsCache.keys().next().value;
+		if (oldest !== undefined) {
+			projectsCache.delete(oldest);
+		}
+	}
+	projectsCache.set(key, { data, fetchedAt: now });
 	return data;
 }
 
 /**
  * Gets a single project by its repo name, fetching from GitHub if needed.
- * Works for both projects in projects.json and any other GitHub repo.
  */
 export async function getProjectByRepo(repo: string): Promise<ProjectGitHubData | null> {
+	if (!isValidGitHubRepo(repo)) return null;
+
 	const projects = getProjects();
-	const existingProject = projects.find(p => p.github_repo === repo);
+	const existingProject = projects.find(p => p.github_repo.toLowerCase() === repo.toLowerCase());
 	
 	const githubData = await getGitHubData(repo);
 	if (githubData.error && !existingProject) return null;
@@ -180,7 +239,7 @@ export async function getProjectByRepo(repo: string): Promise<ProjectGitHubData 
 		// Computed / Fallback logic for complex fields
 		title: existingProject?.title ?? githubData.title ?? repo.split('/').pop() ?? repo,
 		tech: existingProject?.tech ?? (githubData.language ? [githubData.language] : []),
-		github_repo: repo,
+		github_repo: existingProject?.github_repo ?? repo,
 	} as ProjectGitHubData;
 }
 
@@ -193,11 +252,8 @@ export async function getProjectsWithGitHubData(): Promise<ProjectGitHubData[]> 
 		projects.map(async (project) => {
 			const githubData = await getGitHubData(project.github_repo);
 			return {
-				// GitHub Data
 				...githubData,
-				// Local config overrides
 				...project,
-				// Ensure required fields from ProjectGitHubData are present
 				description: githubData.description ?? '',
 				stars: githubData.stars ?? 0,
 				forks: githubData.forks ?? 0,
@@ -222,9 +278,7 @@ export async function getSelectedProjects(): Promise<ProjectGitHubData[]> {
 		selectedProjects.map(async (project) => {
 			const githubData = await getGitHubData(project.github_repo);
 			return {
-				// GitHub Data
 				...githubData,
-				// Local config overrides
 				...project,
 				description: githubData.description ?? '',
 				stars: githubData.stars ?? 0,

@@ -11,16 +11,7 @@ import { invalidateTodoCache } from "../todo-cache";
 import { invalidateLinksCache } from "../links";
 import { ensureNotebooksExistInMdx, invalidateNotebookCache } from "../notebooks";
 import { invalidateCVCache } from "../cv";
-
-const CONTENT_PATH = path.join(process.cwd(), 'content');
-
-function resolveAndValidatePath(relativePath: string): string {
-  const fullPath = path.resolve(CONTENT_PATH, relativePath);
-  if (!fullPath.startsWith(CONTENT_PATH)) {
-    throw new Error("Invalid path: Out of bounds");
-  }
-  return fullPath;
-}
+import { CONTENT_PATH, resolveAndValidatePath, extractZipSafely } from "./editor-utils";
 
 export interface FileNode {
   name: string;
@@ -180,11 +171,12 @@ export async function uploadFileAction(formData: FormData) {
     fs.mkdirSync(dirPath, { recursive: true });
   }
 
-  const fullPath = path.join(dirPath, file.name);
-  // Re-validate final path in case file.name contains traversal
-  if (!path.resolve(fullPath).startsWith(CONTENT_PATH)) {
+  const safeFileName = path.basename(file.name);
+  if (!safeFileName || safeFileName === '.' || safeFileName === '..') {
     throw new Error("Invalid file name");
   }
+
+  const fullPath = resolveAndValidatePath(path.relative(CONTENT_PATH, path.join(dirPath, safeFileName)));
 
   const buffer = Buffer.from(await file.arrayBuffer());
   
@@ -213,12 +205,12 @@ export async function renameFileAction(oldRelativePath: string, newName: string)
     throw new Error("Unauthorized");
   }
 
-  const oldFullPath = resolveAndValidatePath(oldRelativePath);
-  const newFullPath = path.join(path.dirname(oldFullPath), newName);
-
-  if (!newFullPath.startsWith(CONTENT_PATH)) {
+  if (!newName || newName.includes('/') || newName.includes('\\') || newName === '.' || newName === '..') {
     throw new Error("Invalid new name");
   }
+
+  const oldFullPath = resolveAndValidatePath(oldRelativePath);
+  const newFullPath = resolveAndValidatePath(path.relative(CONTENT_PATH, path.join(path.dirname(oldFullPath), newName)));
 
   fs.renameSync(oldFullPath, newFullPath);
   return { success: true };
@@ -231,11 +223,9 @@ export async function moveFileAction(oldRelativePath: string, newParentRelativeP
 
   const oldFullPath = resolveAndValidatePath(oldRelativePath);
   const newParentFullPath = resolveAndValidatePath(newParentRelativePath);
-  const newFullPath = path.join(newParentFullPath, path.basename(oldRelativePath));
-
-  if (!newFullPath.startsWith(CONTENT_PATH)) {
-    throw new Error("Invalid move destination");
-  }
+  const newFullPath = resolveAndValidatePath(
+    path.relative(CONTENT_PATH, path.join(newParentFullPath, path.basename(oldFullPath)))
+  );
 
   fs.renameSync(oldFullPath, newFullPath);
   return { success: true };
@@ -281,19 +271,23 @@ export async function uploadZipAction(formData: FormData) {
   if (!file) throw new Error("No file uploaded");
 
   const parentPath = resolveAndValidatePath(relativeParentPath);
-  const zipPath = path.join('/tmp', `upload-${Date.now()}.zip`);
+  const zipPath = path.join('/tmp', `upload-${Date.now()}-${Math.random().toString(36).slice(2)}.zip`);
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(zipPath, buffer);
+    fs.writeFileSync(zipPath, buffer, { mode: 0o600 });
     
-    // Unzip into the parent directory
-    spawnSync('unzip', ['-o', zipPath, '-d', parentPath]);
-    fs.unlinkSync(zipPath);
+    extractZipSafely(zipPath, parentPath);
     
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (fs.existsSync(zipPath)) {
+      try {
+        fs.unlinkSync(zipPath);
+      } catch {}
+    }
   }
 }
 
@@ -427,7 +421,10 @@ export async function createPostAction(slug: string, title: string, description:
     throw new Error("Unauthorized");
   }
 
-  const postDir = path.join(CONTENT_PATH, slug);
+  const postDir = resolveAndValidatePath(slug);
+  if (postDir === CONTENT_PATH) {
+    throw new Error("Invalid post slug");
+  }
   if (fs.existsSync(postDir)) {
     throw new Error("Post with this slug already exists");
   }
@@ -533,6 +530,10 @@ export async function translateContentAction(relativePath: string, targetLocale:
     throw new Error("GEMINI_API_KEY is not configured in environment variables.");
   }
 
+  if (!/^[a-zA-Z]{2,5}$/.test(targetLocale)) {
+    throw new Error("Invalid target locale");
+  }
+
   const fullPath = resolveAndValidatePath(relativePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error("Source file not found");
@@ -542,7 +543,7 @@ export async function translateContentAction(relativePath: string, targetLocale:
   const dirPath = path.dirname(fullPath);
   
   // Naming convention: locale.mdx
-  const targetPath = path.join(dirPath, `${targetLocale}.mdx`);
+  const targetPath = resolveAndValidatePath(path.relative(CONTENT_PATH, path.join(dirPath, `${targetLocale}.mdx`)));
   const sourceLocale = path.basename(fullPath, '.mdx');
 
   const { data, content } = matter(sourceContent);
@@ -674,19 +675,34 @@ export async function gitResolveConflictAction(filePath: string, resolution: 'ou
   }
 
   try {
+    const validatedFullPath = resolveAndValidatePath(filePath);
+    const cleanRelPath = path.relative(CONTENT_PATH, validatedFullPath);
+    if (!cleanRelPath || cleanRelPath.startsWith('..') || cleanRelPath.startsWith('-')) {
+      throw new Error("Invalid conflict file path");
+    }
+
     const gitEnv = getGitEnv();
+    const runGit = (args: string[]) => {
+      const res = spawnSync('git', ['-C', 'content', ...args], { env: gitEnv, encoding: 'utf8' });
+      if (res.status !== 0) {
+        throw new Error(res.stderr?.trim() || res.stdout?.trim() || `git ${args[0]} failed`);
+      }
+    };
+
     if (resolution === 'ours') {
-      execSync(`git -C content checkout --ours -- "${filePath}"`, { env: gitEnv });
-      execSync(`git -C content add -- "${filePath}"`, { env: gitEnv });
+      runGit(['checkout', '--ours', '--', cleanRelPath]);
+      runGit(['add', '--', cleanRelPath]);
     } else if (resolution === 'theirs') {
-      execSync(`git -C content checkout --theirs -- "${filePath}"`, { env: gitEnv });
-      execSync(`git -C content add -- "${filePath}"`, { env: gitEnv });
+      runGit(['checkout', '--theirs', '--', cleanRelPath]);
+      runGit(['add', '--', cleanRelPath]);
     } else if (resolution === 'mark-resolved') {
-      execSync(`git -C content add -- "${filePath}"`, { env: gitEnv });
+      runGit(['add', '--', cleanRelPath]);
+    } else {
+      throw new Error("Invalid conflict resolution mode");
     }
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -1042,7 +1058,10 @@ export async function triggerDeployAction() {
     const updateScript = path.join(process.cwd(), 'scripts', 'update.sh');
     if (!fs.existsSync(updateScript)) throw new Error("Update script not found");
     
-    execSync(`bash ${updateScript} --setup`, { stdio: 'inherit' });
+    const res = spawnSync('bash', [updateScript, '--setup'], { stdio: 'inherit' });
+    if (res.status !== 0) {
+      throw new Error(`Deploy setup exited with status ${res.status}`);
+    }
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };
