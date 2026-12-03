@@ -94,7 +94,7 @@ export default async function HomePage({
 				/>
 			</section>
 
-			<div id="main-content" className="w-full py-24 space-y-32">
+			<div id="main-content" className="w-full space-y-32">
 				<Suspense fallback={<FavoritePostsSkeleton />}>
 					<HomeFavoritePosts locale={locale} />
 				</Suspense>
