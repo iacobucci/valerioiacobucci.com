@@ -1,8 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getMicroblogPosts } from '@/lib/microblog';
 import HomeMicroblog from '@/components/HomeMicroblog';
-import { Link } from '@/i18n/routing';
-import { MdArrowForward, MdHistoryEdu } from 'react-icons/md';
+import { MdHistoryEdu } from 'react-icons/md';
 
 export default async function HomeMicroblogWrapper({ locale }: { locale: string }) {
 	setRequestLocale(locale);
@@ -25,15 +24,6 @@ export default async function HomeMicroblogWrapper({ locale }: { locale: string 
 				</div>
 
 				<HomeMicroblog initialPosts={microblogPosts} locale={locale} />
-
-				<div className="text-center">
-					<Link 
-						href="/microblog" 
-						className="inline-flex items-center gap-2 px-8 py-4 bg-white dark:bg-gray-800 border-2 border-gray-100 dark:border-gray-700 text-fg-light dark:text-fg-dark font-black rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-lg"
-					>
-						{tMicro('view_all')} <MdArrowForward />
-					</Link>
-				</div>
 			</div>
 		</section>
 	);
