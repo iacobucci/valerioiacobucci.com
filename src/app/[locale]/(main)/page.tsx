@@ -4,7 +4,6 @@ import HomeFavoritePosts from '@/components/HomeFavoritePosts';
 import HomeRecentPosts from '@/components/HomeRecentPosts';
 import HomeProjects from '@/components/HomeProjects';
 import HomeMicroblogWrapper from '@/components/HomeMicroblogWrapper';
-import HomeFinalCTA from '@/components/HomeFinalCTA';
 import HomeRoadmap from '@/components/HomeRoadmap';
 import { Suspense } from 'react';
 
@@ -68,17 +67,6 @@ function MicroblogSkeleton() {
 	);
 }
 
-function FinalCTASkeleton() {
-	return (
-		<div className="max-w-7xl mx-auto px-6 sm:px-12 pb-24">
-			<div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-				<div className="h-96 bg-gray-100 dark:bg-gray-800 rounded-[2.5rem] animate-pulse" />
-				<div className="h-96 bg-gray-100 dark:bg-gray-800 rounded-[2.5rem] animate-pulse" />
-			</div>
-		</div>
-	);
-}
-
 export default async function HomePage({
 	params,
 }: {
@@ -125,10 +113,6 @@ export default async function HomePage({
 
 				<Suspense fallback={<MicroblogSkeleton />}>
 					<HomeMicroblogWrapper locale={locale} />
-				</Suspense>
-
-				<Suspense fallback={<FinalCTASkeleton />}>
-					<HomeFinalCTA locale={locale} />
 				</Suspense>
 			</div>
 		</div>
