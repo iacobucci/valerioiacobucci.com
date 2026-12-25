@@ -87,14 +87,14 @@ export function HomeClient({ t, projectsTitle, locale }: HomeClientProps) {
           >
             Valerio Iacobucci
           </motion.h1>
-          {/* <motion.h2
+          {<motion.h2
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.25 }}
             className="text-2xl sm:text-3xl lg:text-4xl tracking-tighter text-fg-light dark:text-fg-dark leading-[0.95] max-w-xl"
           >
             {t.intro}
-          </motion.h2> */}
+          </motion.h2>}
           <div className="pt-4 space-y-6 w-full flex flex-col items-center lg:items-start">
             {/* Social Links */}
             <motion.div
