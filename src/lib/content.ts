@@ -117,20 +117,7 @@ export async function getPost(type: string, locale: string, slug: string): Promi
     return null;
   }
 
-  // HMR Support in Development
-  if (process.env.NODE_ENV === 'development') {
-    try {
-      if (type === 'blog') {
-        await import(`../../content/${slug}/${actualLocale}.mdx`);
-      } else {
-        await import(`../../content/${type}/${slug}/${actualLocale}.mdx`);
-      }
-    } catch {
-      // We don't actually need the import to succeed, just to be tracked.
-    }
-  }
-
-  // Production Cache Logic
+  // Filesystem Cache Logic (mtime-validated in both dev and production)
   try {
     const stats = fs.statSync(filePath);
     const mtime = stats.mtimeMs;

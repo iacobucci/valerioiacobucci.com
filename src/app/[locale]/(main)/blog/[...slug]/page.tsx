@@ -168,20 +168,7 @@ export default async function BlogPostPage({
   const { pwd } = await searchParams;
   
   setRequestLocale(locale);
-  
-  // Trigger HMR by telling the bundler to watch the file
-  if (process.env.NODE_ENV === 'development') {
-    try {
-      if (CONTENT_TYPE === 'blog') {
-        await import(`@/../content/${slug}/${locale}.mdx`);
-      } else {
-        await import(`@/../content/${CONTENT_TYPE}/${slug}/${locale}.mdx`);
-      }
-    } catch {
-      // Ignore errors, we only want the watcher to register the dependency
-    }
-  }
-  
+
   const post = await getPost(CONTENT_TYPE, locale, slug);
   if (!post && !slug.includes('/')) {
     const allPosts = await getPosts(CONTENT_TYPE, locale, true);
