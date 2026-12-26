@@ -1,10 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 
-// We import the JSON statically only to let Turbopack/Webpack track it for HMR in development.
-// In production, we ignore this and read from the filesystem to allow runtime updates.
-import projectsDataHMR from '../../content/projects.json';
-
 export interface Project {
 	title: string;
 	github_repo: string;
@@ -48,7 +44,7 @@ export function isValidGitHubRepo(repo: string): boolean {
 	return true;
 }
 
-// In-memory cache for projects.json (Production only)
+// In-memory cache for projects.json validated against file mtime
 let cachedProjectsCategorized: { sources: Project[]; forks: Project[] } | null = null;
 let lastProjectsMtime: number = 0;
 
@@ -77,10 +73,6 @@ export function parseProjectsData(data: unknown): { sources: Project[]; forks: P
 }
 
 export function getProjectsCategorized(): { sources: Project[]; forks: Project[] } {
-	if (process.env.NODE_ENV === 'development') {
-		return parseProjectsData(projectsDataHMR);
-	}
-
 	try {
 		const projectsPath = path.join(process.cwd(), 'content', 'projects.json');
 		const stats = fs.statSync(projectsPath);
