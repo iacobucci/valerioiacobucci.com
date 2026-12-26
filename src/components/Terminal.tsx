@@ -4,6 +4,7 @@ import * as React from 'react';
 import {useTranslations} from 'next-intl';
 import {useRouter} from '@/i18n/routing';
 import { motion } from 'framer-motion';
+import { Minus, X } from 'lucide-react';
 import { Interpreter } from '@/lib/lispv/lang/interpreter';
 import { getTodoAction } from '@/lib/actions/todo';
 
@@ -276,16 +277,22 @@ export function Terminal() {
     <motion.div 
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="bg-gray-950 rounded-2xl shadow-2xl overflow-hidden font-mono text-sm text-emerald-400 border border-white/10 ring-1 ring-white/5"
+      className="bg-[#1e1e1e] rounded-xl overflow-hidden font-mono text-sm text-emerald-400 border border-white/10"
       onClick={() => inputRef.current?.focus({ preventScroll: true })}
     >
-      <div className="bg-white/5 backdrop-blur-md px-4 py-3 flex items-center justify-between border-b border-white/10">
-        <div className="flex space-x-2">
-          <div className="w-3 h-3 rounded-full bg-rose-500/80 shadow-lg shadow-rose-500/20"></div>
-          <div className="w-3 h-3 rounded-full bg-amber-500/80 shadow-lg shadow-amber-500/20"></div>
-          <div className="w-3 h-3 rounded-full bg-emerald-500/80 shadow-lg shadow-emerald-500/20"></div>
+      <div className="bg-[#2a2a2a] px-3 py-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-black/40 font-sans select-none">
+        <div />
+        <div className="text-xs font-semibold text-white/85 truncate text-center">
+          Terminal — {username}{runningProgram ? ` (${runningProgram})` : ''}
         </div>
-        <div className="text-[10px] uppercase tracking-widest font-bold text-white/30">terminal — {username} {runningProgram && `(${runningProgram})`}</div>
+        <div className="flex items-center justify-end space-x-2" aria-hidden="true">
+          <div className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/80 flex items-center justify-center transition-colors">
+            <Minus className="w-3 h-3" strokeWidth={2.25} />
+          </div>
+          <div className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/80 flex items-center justify-center transition-colors">
+            <X className="w-3 h-3" strokeWidth={2.25} />
+          </div>
+        </div>
       </div>
       <div 
         ref={terminalBodyRef}
