@@ -89,7 +89,7 @@ export async function getPost(type: string, locale: string, slug: string): Promi
 
   let actualLocale = locale;
 
-  if (!fs.existsSync(filePath)) {
+  if (!fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
     // Try English
     const enPath = path.resolve(contentDir, `en.${extension}`);
     if (fs.existsSync(enPath)) {
@@ -110,7 +110,7 @@ export async function getPost(type: string, locale: string, slug: string): Promi
   // Ensure target file does not escape content root via symlink
   try {
     const realRoot = fs.realpathSync(getContentRoot());
-    const realFile = fs.realpathSync(filePath);
+    const realFile = fs.realpathSync(/*turbopackIgnore: true*/ filePath);
     if (!realFile.startsWith(realRoot + path.sep)) {
       return null;
     }
@@ -120,7 +120,7 @@ export async function getPost(type: string, locale: string, slug: string): Promi
 
   // Filesystem Cache Logic (mtime-validated in both dev and production)
   try {
-    const stats = fs.statSync(filePath);
+    const stats = fs.statSync(/*turbopackIgnore: true*/ filePath);
     const mtime = stats.mtimeMs;
     const cached = contentCache.get(filePath);
 
@@ -131,7 +131,7 @@ export async function getPost(type: string, locale: string, slug: string): Promi
       };
     }
 
-    const fileContents = fs.readFileSync(filePath, 'utf8');
+    const fileContents = fs.readFileSync(/*turbopackIgnore: true*/ filePath, 'utf8');
     const { data, content } = matter(fileContents);
 
     const parts = slug.split('/');

@@ -19,7 +19,7 @@ export async function getMicroblogPosts(limit = 20, offset = 0): Promise<Microbl
     },
     take: limit,
     skip: offset,
-    relations: ['reactions']
+    relations: { reactions: true }
   });
   
   // Convert binary image_data (Buffer) to Base64 string to be serializable
@@ -72,7 +72,7 @@ export async function getMicroblogPost(id: number): Promise<MicroblogPostSeriali
   
   const post = await repository.findOne({
     where: { id },
-    relations: ['reactions']
+    relations: { reactions: true }
   });
   
   if (!post) return null;
@@ -101,7 +101,7 @@ export async function getMicroblogPostByHash(hash: string): Promise<MicroblogPos
   
   const post = await repository.findOne({
     where: { hash },
-    relations: ['reactions']
+    relations: { reactions: true }
   });
   
   if (!post) return null;

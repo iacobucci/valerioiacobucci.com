@@ -9,10 +9,12 @@ const withMDX = createMDX({
 
 const nextConfig: NextConfig = {
 	reactCompiler: true,
+	agentRules: false,
 	pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
 	devIndicators: false,
 	allowedDevOrigins: ['msi', 'valerioiacobucci.com'],
 	experimental: {
+		agentUpgrade: false,
 		serverActions: {
 			bodySizeLimit: '50mb',
 		},
