@@ -1,15 +1,15 @@
 'use server';
 
 import fs from 'fs';
-import path from 'path';
 import { getCachedTodo, setCachedTodo } from '../todo-cache';
+import { resolveContentPath } from '../content-path';
 
 export async function getTodoAction() {
   try {
     let content = getCachedTodo();
 
     if (!content) {
-      const filePath = path.join(process.cwd(), 'content/todo.txt');
+      const filePath = resolveContentPath('todo.txt');
       if (fs.existsSync(filePath)) {
         content = fs.readFileSync(filePath, 'utf8');
         setCachedTodo(content);

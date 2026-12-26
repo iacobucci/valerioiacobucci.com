@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
 
-const PUBLIC_ROOT = path.resolve(process.cwd(), 'content', 'public');
+import { resolveContentPath } from '@/lib/content-path';
+
+const PUBLIC_ROOT = resolveContentPath('public');
 
 export async function GET(
   request: NextRequest,

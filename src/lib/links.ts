@@ -1,11 +1,11 @@
 import fs from 'fs';
-import path from 'path';
+import { resolveContentPath } from './content-path';
 
 // In-memory cache for links.json
 let cachedLinks: Record<string, string> | null = null;
 let lastLinksMtime: number = 0;
 
-const LINKS_PATH = path.join(process.cwd(), 'content', 'links.json');
+const LINKS_PATH = resolveContentPath('links.json');
 
 /**
  * Loads links from links.json with in-memory caching validated against file mtime.

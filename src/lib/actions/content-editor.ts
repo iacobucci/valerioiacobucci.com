@@ -11,6 +11,7 @@ import { invalidateTodoCache } from "../todo-cache";
 import { invalidateLinksCache } from "../links";
 import { ensureNotebooksExistInMdx, invalidateNotebookCache } from "../notebooks";
 import { invalidateCVCache } from "../cv";
+import { getContentRoot, resolveContentPath } from "../content-path";
 import { CONTENT_PATH, resolveAndValidatePath, extractZipSafely } from "./editor-utils";
 
 export interface FileNode {
@@ -123,13 +124,13 @@ export async function saveContentAction(relativeFilePath: string, content: strin
   console.log('saveContentAction:', relativeFilePath);
   fs.writeFileSync(fullPath, content, 'utf8');
   
-  const todoPath = path.join(process.cwd(), 'content/todo.txt');
+  const todoPath = resolveContentPath('todo.txt');
   if (fullPath === todoPath || relativeFilePath === 'todo.txt' || relativeFilePath === '/todo.txt') {
     console.log('Invalidating TODO cache...');
     invalidateTodoCache();
   }
 
-  const linksPath = path.join(process.cwd(), 'content/links.json');
+  const linksPath = resolveContentPath('links.json');
   if (fullPath === linksPath || relativeFilePath === 'links.json' || relativeFilePath === '/links.json') {
     console.log('Invalidating Links cache...');
     invalidateLinksCache();
@@ -852,7 +853,7 @@ export async function gitSwitchRemoteAction() {
     }
 
     // Switch remote on content repository if present
-    const contentDir = path.join(process.cwd(), 'content');
+    const contentDir = getContentRoot();
     if (fs.existsSync(path.join(contentDir, '.git'))) {
       const contentResult = spawnSync('switch', [], { 
         cwd: contentDir, 

@@ -1,5 +1,5 @@
 import fs from 'fs';
-import path from 'path';
+import { resolveContentPath } from './content-path';
 
 export interface Project {
 	title: string;
@@ -74,7 +74,7 @@ export function parseProjectsData(data: unknown): { sources: Project[]; forks: P
 
 export function getProjectsCategorized(): { sources: Project[]; forks: Project[] } {
 	try {
-		const projectsPath = path.join(process.cwd(), 'content', 'projects.json');
+		const projectsPath = resolveContentPath('projects.json');
 		const stats = fs.statSync(projectsPath);
 		const mtime = stats.mtimeMs;
 

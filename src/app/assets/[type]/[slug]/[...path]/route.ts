@@ -5,7 +5,9 @@ import matter from 'gray-matter';
 import { Readable } from 'stream';
 import { isAuthorized } from '@/auth';
 
-const CONTENT_ROOT = path.resolve(process.cwd(), 'content');
+import { getContentRoot } from '@/lib/content-path';
+
+const CONTENT_ROOT = getContentRoot();
 
 function isPrivateNonPreviewDraftDir(dirPath: string): boolean {
   try {

@@ -2,7 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { NotebookFileData } from '@/components/notebook/types';
 
-const contentRoot = path.resolve(process.cwd(), 'content');
+import { getContentRoot } from './content-path';
+
+const contentRoot = getContentRoot();
 
 // In-memory cache for production
 const notebookCache = new Map<string, { data: NotebookFileData; mtime: number }>();

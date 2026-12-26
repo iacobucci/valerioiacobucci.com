@@ -4,7 +4,9 @@ import { CVParsedData, parseCVMarkdown } from './cv-parser';
 
 export * from './cv-parser';
 
-const contentRoot = path.join(process.cwd(), 'content');
+import { getContentRoot } from './content-path';
+
+const contentRoot = getContentRoot();
 
 // In-memory cache for production with mtime validation
 const cvCache = new Map<string, { data: CVParsedData; mtime: number }>();

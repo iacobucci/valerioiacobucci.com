@@ -18,6 +18,7 @@ import ModelViewerWrapper from '@/components/ModelViewerWrapper';
 import Video from '@/components/mdx/Video';
 import SongPlayer from '@/components/mdx/SongPlayer';
 import ShareDraftButton from '@/components/ShareDraftButton';
+import { resolveContentPath } from '@/lib/content-path';
 import Comments from '@/components/Comments';
 import TableOfContents from '@/components/TableOfContents';
 import { extractToc } from '@/lib/toc';
@@ -217,7 +218,7 @@ export default async function BlogPostPage({
       if (src && typeof src === 'string' && !src.startsWith('http') && !src.startsWith('/') && !src.startsWith('data:')) {
         const normalizedSrc = src.startsWith('./') ? src.slice(2) : src;
         finalSrc = `/assets/${CONTENT_TYPE}/${slug}/${normalizedSrc}`;
-        localPath = path.join(process.cwd(), 'content', slug, normalizedSrc);
+        localPath = resolveContentPath(slug, normalizedSrc);
         if (version) {
           finalSrc += `?v=${version}`;
         }

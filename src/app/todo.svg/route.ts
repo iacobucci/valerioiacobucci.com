@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
-import path from 'path';
 import { getCachedTodo, setCachedTodo } from '@/lib/todo-cache';
+import { resolveContentPath } from '@/lib/content-path';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
-  const filePath = path.join(process.cwd(), 'content/todo.txt');
+  const filePath = resolveContentPath('todo.txt');
   let content = getCachedTodo();
   
   console.log('GET /todo.svg - Cache hit:', !!content);

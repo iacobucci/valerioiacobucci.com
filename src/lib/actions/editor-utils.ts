@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
 
-export const CONTENT_PATH = path.resolve(process.cwd(), 'content');
+import { getContentRoot } from "../content-path";
+
+export const CONTENT_PATH = getContentRoot();
 
 function getRealContentRoot(): string {
   return fs.existsSync(CONTENT_PATH) ? fs.realpathSync(CONTENT_PATH) : CONTENT_PATH;

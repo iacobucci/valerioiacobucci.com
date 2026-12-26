@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { getContentRoot } from './content-path';
 import matter from 'gray-matter';
 
 const extension = "mdx";
@@ -46,7 +47,7 @@ function resolveInsideContentRoot(segments: string[]): string | null {
   if (segments.some((s) => typeof s !== 'string' || !s || s.includes('\0') || s.includes('..'))) {
     return null;
   }
-  const contentRoot = path.resolve(process.cwd(), 'content');
+  const contentRoot = getContentRoot();
   const candidate = path.resolve(contentRoot, ...segments);
   if (candidate !== contentRoot && !candidate.startsWith(contentRoot + path.sep)) {
     return null;
@@ -108,7 +109,7 @@ export async function getPost(type: string, locale: string, slug: string): Promi
 
   // Ensure target file does not escape content root via symlink
   try {
-    const realRoot = fs.realpathSync(path.resolve(process.cwd(), 'content'));
+    const realRoot = fs.realpathSync(getContentRoot());
     const realFile = fs.realpathSync(filePath);
     if (!realFile.startsWith(realRoot + path.sep)) {
       return null;
@@ -191,7 +192,7 @@ export async function getPosts(type: string, locale: string, includeDrafts = fal
   }
 
   const contentDir = type === 'blog'
-    ? path.resolve(process.cwd(), 'content')
+    ? getContentRoot()
     : resolveInsideContentRoot([type]);
   
   if (!contentDir || !fs.existsSync(contentDir)) {
