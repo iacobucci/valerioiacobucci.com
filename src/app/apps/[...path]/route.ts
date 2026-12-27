@@ -38,30 +38,44 @@ export async function GET(
   }
 
   const stats = fs.statSync(filePath);
-  
-  // If it's a directory, try to serve index.html
+  let targetPath = filePath;
+  let relSegments = pathSegments;
+
+  // If it's a directory, serve its index.html directly (no /index.html in the URL)
   if (stats.isDirectory()) {
     const indexPath = path.join(filePath, 'index.html');
-    if (fs.existsSync(indexPath)) {
-      return NextResponse.redirect(new URL(request.nextUrl.pathname + '/index.html', request.url));
+    if (!fs.existsSync(indexPath)) {
+      return new NextResponse('Directory listing not allowed', { status: 403 });
     }
-    return new NextResponse('Directory listing not allowed', { status: 403 });
+    targetPath = indexPath;
+    relSegments = [...pathSegments, 'index.html'];
   }
 
-  const etag = `W/"${stats.size}-${stats.mtime.getTime()}"`;
-  const extension = path.extname(filename).toLowerCase();
+  const targetStats = targetPath === filePath ? stats : fs.statSync(targetPath);
+  const etag = `W/"${targetStats.size}-${targetStats.mtime.getTime()}"`;
+  const extension = path.extname(targetPath).toLowerCase();
 
   const contentTypes: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
+    '.wasm': 'application/wasm',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.mid': 'audio/midi',
+    '.midi': 'audio/midi',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.gif': 'image/gif',
     '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
     '.glb': 'model/gltf-binary',
     '.gltf': 'model/gltf+json',
     '.mp4': 'video/mp4',
@@ -72,13 +86,36 @@ export async function GET(
 
   const contentType = contentTypes[extension] || 'application/octet-stream';
 
-  const file = fs.createReadStream(filePath);
+  // For clean URLs like /apps/cantata (no trailing slash, no /index.html),
+  // inject <base href="/apps/cantata/"> so relative ./assets resolve inside the app folder.
+  if (
+    extension === '.html' &&
+    path.basename(targetPath).toLowerCase() === 'index.html' &&
+    relSegments.length >= 2
+  ) {
+    let html = fs.readFileSync(targetPath, 'utf-8');
+    if (!/<base\b/i.test(html)) {
+      const dirHref = `/apps/${relSegments.slice(0, -1).map(encodeURIComponent).join('/')}/`;
+      html = html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}\n    <base href="${dirHref}" />`);
+    }
+    return new NextResponse(html, {
+      headers: {
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'ETag': etag,
+        'Last-Modified': targetStats.mtime.toUTCString(),
+      },
+    });
+  }
+
+  const file = fs.createReadStream(targetPath);
   const stream = Readable.toWeb(file) as ReadableStream;
 
   return new NextResponse(stream, {
     headers: {
       'Content-Type': contentType,
-      'Content-Length': stats.size.toString(),
+      'Content-Length': targetStats.size.toString(),
       'Accept-Ranges': 'bytes',
       'X-Content-Type-Options': 'nosniff',
       ...(extension === '.svg'
@@ -86,7 +123,7 @@ export async function GET(
         : {}),
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'ETag': etag,
-      'Last-Modified': stats.mtime.toUTCString(),
+      'Last-Modified': targetStats.mtime.toUTCString(),
     },
   });
 }

@@ -54,6 +54,8 @@ function --setup {
 function --job {
 	set -e
 	export NODE_OPTIONS=--max-old-space-size=1536
+	export NVM_DIR="${NVM_DIR:-$HOME/.local/share/nvm}"
+	[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
 	cd /home/valerio/source/web/valerioiacobucci.com
 	
