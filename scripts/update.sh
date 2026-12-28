@@ -47,7 +47,8 @@ function --publish-app {
 }
 
 function --setup {
-	systemctl --user stop $UPDATE_SERVICE
+	systemctl --user stop $UPDATE_SERVICE 2>/dev/null || true
+	systemctl --user reset-failed $UPDATE_SERVICE 2>/dev/null || true
 	systemd-run --user --no-block --unit=$UPDATE_SERVICE bash -c "/home/valerio/source/web/valerioiacobucci.com/scripts/update.sh --job $1"
 }
 
