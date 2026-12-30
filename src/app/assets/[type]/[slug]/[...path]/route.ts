@@ -109,7 +109,10 @@ export async function GET(
   const securityHeaders: Record<string, string> = {
     'X-Content-Type-Options': 'nosniff',
     ...(extension === '.svg'
-      ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" }
+      ? {
+          'Content-Security-Policy':
+            "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin",
+        }
       : {}),
   };
 
